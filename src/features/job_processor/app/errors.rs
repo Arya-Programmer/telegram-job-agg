@@ -5,18 +5,6 @@ use crate::{
 use thiserror::Error;
 
 #[derive(Error, Debug)]
-pub enum RepositoryError {
-    #[error("Database error: {0}")]
-    DatabaseError(String),
-    #[error("Invalid ID: {0}")]
-    InvalidId(String),
-    #[error("Document decoding error: {0}")]
-    Decode(String),
-    #[error("Entity not found")]
-    NotFound,
-}
-
-#[derive(Error, Debug)]
 pub enum IntegrationError {
     #[error("Upstream temporarily unavailable")]
     TemporarilyUnavailable,
@@ -36,8 +24,6 @@ pub enum AppError {
     #[error(transparent)]
     JobProcessorError(#[from] JobProcessorError),
 
-    // #[error(transparent)]
-    // RepositoryError(#[from] RepositoryError),
     #[error(transparent)]
     IntegrationError(#[from] IntegrationError),
 
