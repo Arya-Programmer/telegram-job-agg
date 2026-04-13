@@ -1,27 +1,24 @@
+version: "3.8"
+
 services:
-  app:
-    build:
-      context: .
-      dockerfile: Dockerfile
-    container_name: telegram-job-bot
+  bot:
+    build: .
+    container_name: telegram_job_bot
+    restart: unless-stopped
     env_file:
       - .env
-    restart: unless-stopped
+    ports:
+      - "8080:8080"
+    volumes:
+      - ./bot.session:/app/bot.session
+
     depends_on:
       redis:
         condition: service_started
+
     healthcheck:
-      test: ["CMD", "sh", "-c", "pgrep app > /dev/null || exit 1"]
-      interval: 30s
-      timeout: 5s
-      retries: 3
-
-  redis:
-    image: redis:7-alpine
-    container_name: telegram-job-bot-redis
-    restart: unless-stopped
-    volumes:
-      - redis_data:/data
-
-volumes:
-  redis_data:
+          test: ["CMD", "curl", "-f", "http://localhost:8080/health"]
+          interval: 30s
+          timeout: 10s
+          retries: 3
+          start_period: 15s

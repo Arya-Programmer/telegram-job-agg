@@ -14,7 +14,7 @@ WORKDIR /app
 
 RUN useradd -r -s /usr/sbin/nologin appuser
 
-COPY --from=builder /app/target/release/your-binary-name /usr/local/bin/app
+COPY --from=builder /app/target/release/telegram-bot /usr/local/bin/app
 
 USER appuser
 ENV RUST_LOG=info
