@@ -4,19 +4,14 @@ version = "0.1.0"
 edition = "2024"
 
 [dependencies]
-# The Async Runtime (with the 'full' feature to enable Ctrl+C signals)
 tokio = { version = "1.50.0", features = ["full"] }
 
 # The Telegram Framework
 grammers-client = "0.9.0"
 grammers-mtsender = "0.9.0"
-# We must explicitly enable the sqlite feature to save the login session
 grammers-session = "0.9.0"
 
-# Environment Variables loader
 dotenv = "0.15.0"
-
-# Logging Utilities
 log = "0.4.29"
 simple_logger = "5.2.0"
 
@@ -29,3 +24,6 @@ async-trait = "0.1.89"
 moka = { version = "0.12.15", features = ["future"] }
 rand = "0.10.0"
 thiserror = "2.0.18"
+axum = "0.8.8"
+serde = { version = "1.0", features = ["derive"] }
+chrono = { version = "0.4", features = ["serde"] }

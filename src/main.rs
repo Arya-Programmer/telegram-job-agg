@@ -15,15 +15,18 @@ use grammers_session::storages::SqliteSession;
 // Our Architecture imports
 // use telegram_bot::features::job_processor::app::use_cases::CategorizeAndPublishJob;
 use telegram_bot::{
-    features::job_processor::{
-        app::{
-            ports::MessagePublisher,
-            use_cases::{CategorizeAndPublishJob, PublishReviewedJobUseCase},
-        },
-        domain::JobPost,
-        infra::{
-            cache::MokaJobCache, gemini::GeminiClassifier, parsers::TelegramParser,
-            telegram::TelegramPublisher,
+    features::{
+        health::{app::CheckHealthUseCase, web::handlers::start_health_server},
+        job_processor::{
+            app::{
+                ports::MessagePublisher,
+                use_cases::{CategorizeAndPublishJob, PublishReviewedJobUseCase},
+            },
+            domain::JobPost,
+            infra::{
+                cache::MokaJobCache, gemini::GeminiClassifier, parsers::TelegramParser,
+                telegram::TelegramPublisher,
+            },
         },
     },
     infra::config::AppConfig,
@@ -32,6 +35,14 @@ use telegram_bot::{
 const SESSION_FILE: &str = "echo.session";
 
 async fn async_main() -> Result<(), Box<dyn std::error::Error>> {
+    let health_use_case = Arc::new(CheckHealthUseCase::new(
+        env!("CARGO_PKG_VERSION").to_string(),
+    ));
+
+    tokio::spawn(async move {
+        start_health_server(8080, health_use_case).await;
+    });
+
     // ==========================================
     // 1. CONFIGURATION
     // ==========================================

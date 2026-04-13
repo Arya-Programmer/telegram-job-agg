@@ -1,0 +1,11 @@
+target
+.git
+.gitignore
+Dockerfile
+compose.yaml
+.env
+.env.*
+node_modules
+dist
+tmp
+*.log
