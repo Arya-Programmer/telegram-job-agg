@@ -84,15 +84,16 @@ async fn async_main() -> Result<(), Box<dyn std::error::Error>> {
 
     let publish_reviewed_use_case = Arc::new(PublishReviewedJobUseCase::new(
         Arc::clone(&publisher),
+        cache.clone(),
         config.dest_channel.clone(),
         config.admin_group.clone(),
     ));
     let process_job_use_case = Arc::new(CategorizeAndPublishJob::new(
         classifier,
-        publisher.clone(),
+        publisher,
         cache,
         config.dest_channel,
-        config.admin_group.clone(),
+        config.admin_group,
     ));
 
     let (tx, mut rx) = mpsc::channel::<JobPost>(1000);
