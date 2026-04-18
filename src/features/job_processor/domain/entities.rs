@@ -28,12 +28,19 @@ impl JobPost {
     }
 
     pub fn format_for_publishing(&self) -> String {
-        let category = self.category.as_deref().unwrap_or("Uncategorized");
-        if category.starts_with("#") {
-            format!("{}\n\n{}", self.original_text.trim(), category)
-        } else {
-            format!("{}\n\n#{}", self.original_text.trim(), category)
-        }
+        let category: &str = self.category.as_deref().unwrap_or("Uncategorized");
+        let ready_to_publish: String = category
+            .split(" ")
+            .map(|c| {
+                if c.starts_with("#") {
+                    format!("{}@hali_kar_kurdistan", c)
+                } else {
+                    format!("#{c}@hali_kar_kurdistan")
+                }
+            })
+            .collect::<Vec<String>>()
+            .join(" ");
+        format!("{}\n\n{}", self.original_text.trim(), ready_to_publish)
     }
 
     pub fn is_in_target_location(&self) -> bool {
@@ -41,7 +48,9 @@ impl JobPost {
         t.contains("هەولێر")
             || t.contains("erbil")
             || t.contains("سلێمانی")
+            || t.contains("سلەیمانی")
             || t.contains("suli")
+            || t.contains("sulaimani")
             || t.contains("sulaymaniyah")
     }
 }
