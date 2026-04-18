@@ -29,7 +29,7 @@ use telegram_bot::{
     infra::config::AppConfig,
 };
 
-const SESSION_FILE: &str = "echo.session";
+const SESSION_FILE: &str = "bot.session";
 
 async fn async_main() -> Result<(), Box<dyn std::error::Error>> {
     let health_use_case = Arc::new(CheckHealthUseCase::new(
@@ -182,70 +182,127 @@ async fn async_main() -> Result<(), Box<dyn std::error::Error>> {
         )
         .await;
 
-    while let update = update_stream.next().await? {
-        if let Update::NewMessage(message) = update {
-            if let Some(peer) = message.peer() {
-                if message.outgoing() {
-                    println!("Outgoing message");
-                    continue;
-                }
+    let (q_tx, mut q_rx) = mpsc::channel::<()>(1);
 
-                let source_username = match peer.clone().username() {
-                    Some(u) => u.to_lowercase(),
-                    None => continue,
-                };
-
-                println!("Source username: {}", source_username);
-
-                if config.source_channels.contains(&source_username) {
-                    let raw_text = message.text();
-
-                    let domain_jobs = TelegramParser::parse(&source_username, raw_text);
-
-                    for job in domain_jobs {
-                        let use_case = Arc::clone(&process_job_use_case);
-
-                        if let Err(e) = tx.send(job).await {
-                            error!("Error sending job to queue: {}", e);
-                        } else {
-                            debug!("Sent job to queue");
-                        }
+    // Spawn a dedicated thread to read standard input
+    tokio::task::spawn_blocking(move || {
+        let stdin = std::io::stdin();
+        let mut unformatted_input = String::new();
+        loop {
+            unformatted_input.clear();
+            match stdin.read_line(&mut unformatted_input) {
+                // If EOF is reached (detached Docker mode), exit thread silently
+                Ok(0) | Err(_) => break,
+                Ok(_) => {
+                    let input = unformatted_input.trim().to_lowercase();
+                    if input == "quit" || input == "exit" || input == "q" {
+                        let _ = q_tx.blocking_send(());
+                        break;
                     }
                 }
-            } else {
-                let admin_text = message.text().trim();
+            }
+        }
+    });
 
-                info!("We are resolving admin group message");
-                if admin_text.starts_with('#')
-                    && let Some(reply_id) = message.reply_to_message_id()
-                {
-                    let target_peer = raw_publisher.admin_peer.read().await.unwrap();
-                    let messages = client.get_messages_by_id(target_peer, &[reply_id]).await?;
+    // Control flag to prevent infinite loops in detached mode
+    let mut q_listener_active = true;
 
-                    if let Some(Some(replied_message)) = messages.into_iter().next() {
-                        let original_bot_text = replied_message.text();
+    loop {
+        tokio::select! {
+            _ = tokio::signal::ctrl_c() => {
+                info!("Ctrl + C received! Graceful shutdown intitiated");
+                break;
+            }
 
-                        if original_bot_text.contains("⚠️ **NEEDS REVIEW** ⚠️") {
-                            info!("👨‍💻 Admin categorized job as: {}", admin_text);
+            opt = q_rx.recv(), if q_listener_active => {
+                match opt {
+                    Some(_) => {
+                        info!("🛑 'q' command received! Shutting down gracefully...");
+                        break;
+                    }
+                    None => {
+                        // The stdin thread closed (container is running detached).
+                        // Disable this branch to prevent infinite looping.
+                        q_listener_active = false;
+                    }
+                }
+            }
 
-                            let admin_use_case = Arc::clone(&publish_reviewed_use_case);
-                            let msg_id = message.id();
-                            let hashtag = admin_text.to_string();
-                            let bot_msg_id = replied_message.id();
-                            let original_text = original_bot_text.to_string();
+            update_res = update_stream.next() => {
+                match update_res {
+                    Ok(update) => {
+                        if let Update::NewMessage(message) = update {
+                            if let Some(peer) = message.peer() {
+                                if message.outgoing() {
+                                    println!("Outgoing message");
+                                    continue;
+                                }
 
-                            tokio::spawn(async move {
-                                admin_use_case
-                                    .execute(msg_id, &hashtag, bot_msg_id, &original_text)
-                                    .await;
-                            });
+                                let source_username = match peer.clone().username() {
+                                    Some(u) => u.to_lowercase(),
+                                    None => continue,
+                                };
+
+                                println!("Source username: {}", source_username);
+
+                                if config.source_channels.contains(&source_username) {
+                                    let raw_text = message.text();
+
+                                    let domain_jobs = TelegramParser::parse(&source_username, raw_text);
+
+                                    for job in domain_jobs {
+                                        let use_case = Arc::clone(&process_job_use_case);
+
+                                        if let Err(e) = tx.send(job).await {
+                                            error!("Error sending job to queue: {}", e);
+                                        } else {
+                                            debug!("Sent job to queue");
+                                        }
+                                    }
+                                }
+                            } else {
+                                let admin_text = message.text().trim();
+
+                                info!("We are resolving admin group message");
+                                if admin_text.starts_with('#')
+                                    && let Some(reply_id) = message.reply_to_message_id()
+                                {
+                                    let target_peer = raw_publisher.admin_peer.read().await.unwrap();
+                                    let messages = client.get_messages_by_id(target_peer, &[reply_id]).await?;
+
+                                    if let Some(Some(replied_message)) = messages.into_iter().next() {
+                                        let original_bot_text = replied_message.text();
+
+                                        if original_bot_text.contains("⚠️ **NEEDS REVIEW** ⚠️") {
+                                            info!("👨‍💻 Admin categorized job as: {}", admin_text);
+
+                                            let admin_use_case = Arc::clone(&publish_reviewed_use_case);
+                                            let msg_id = message.id();
+                                            let hashtag = admin_text.to_string();
+                                            let bot_msg_id = replied_message.id();
+                                            let original_text = original_bot_text.to_string();
+
+                                            tokio::spawn(async move {
+                                                admin_use_case
+                                                    .execute(msg_id, &hashtag, bot_msg_id, &original_text)
+                                                    .await;
+                                            });
+                                        }
+                                    }
+                                }
+                            }
                         }
+                    }
+                    Err(e) => {
+                        error!("Telegram stream error: {}", e);
+                        break;
                     }
                 }
             }
         }
     }
 
+    info!("Graceful shutdown saving state");
     update_stream.sync_update_state().await;
     handle.quit();
     let _ = pool_task.await;
