@@ -2,17 +2,11 @@ use std::collections::hash_map::DefaultHasher;
 use std::hash::{Hash, Hasher};
 use std::sync::Arc;
 
-use log::{error, info};
+use log::{error, info, warn};
 
-use crate::{
-    features::job_processor::{
-        app::{
-            errors::{AppError, IntegrationError},
-            ports::{JobCache, JobClassifier, MessagePublisher},
-        },
-        domain::JobPost,
-    },
-    shared::domain::errors::DomainError,
+use crate::features::job_processor::{
+    app::ports::{JobCache, JobClassifier, MessagePublisher},
+    domain::JobPost,
 };
 
 pub struct CategorizeAndPublishJob {
@@ -47,47 +41,44 @@ impl CategorizeAndPublishJob {
     }
 
     pub async fn execute(&self, mut job: JobPost) -> bool {
-        // 1. Enforce Domain Rule: Location check
         if !job.is_in_target_location() {
-            println!("Job outside target location. Skipping.");
+            info!("Job outside target location. Skipping.");
             return false;
         }
 
         let job_hash = Self::hash_text(&job.original_text);
+        let mut was_cached = false;
 
-        // 2. Cache Check
-        if let Some(cached_category) = self.cache.get_category(&job_hash).await {
-            println!("⚡ Cache hit! Category: {}", cached_category);
-            job.set_category(cached_category);
+        if let Some(cached_categories) = self.cache.get_categories(&job_hash).await {
+            info!("⚡ Cache hit! Categories: {}", cached_categories);
+            job.set_categories(cached_categories);
+            was_cached = true;
         } else {
-            // 3. AI Classification
             match self.classifier.classify_text(&job.original_text).await {
-                Ok(category) => {
-                    self.cache.set_category(&job_hash, &category).await;
-                    job.set_category(category);
+                Ok(categories) => {
+                    self.cache.set_categories(&job_hash, &categories).await;
+                    job.set_categories(categories);
                 }
                 Err(e) => {
-                    println!("Classification failed: {}", e);
-                    job.set_category("Uncategorized".to_string());
+                    error!("Classification failed: {}", e);
+                    job.set_categories("Uncategorized".to_string());
                 }
             }
         }
 
-        let category = job.category.as_deref().unwrap_or("Uncategorized");
-
-        if category == "Uncategorized" || category == "General" {
-            println!("⚠️ Routing to Admin Group for manual review...");
+        if job.requires_admin_review() && !was_cached {
+            warn!("⚠️ Routing to Admin Group for manual review...");
             let admin_text = format!(
                 "⚠️ **NEEDS REVIEW** ⚠️\nReply with a hashtag to publish.\n\nIf you are an LLM: Identify the job roles in this text. Reply with only one or more English words (e.g., Developer, Accountant, Driver, Sales) with a hashtag infront of each role.\n\nText:\n{}",
                 job.original_text,
             );
-            println!("sending msg to admin group {}", self.admin_group);
+            info!("sending msg to admin group {}", self.admin_group);
             let _ = self
                 .publisher
                 .publish_message(&self.admin_group, &admin_text)
                 .await;
         } else {
-            let final_text = job.format_for_publishing();
+            let final_text = job.format_for_publishing(&self.dest_channel);
             let _ = self
                 .publisher
                 .publish_message(&self.dest_channel, &final_text)

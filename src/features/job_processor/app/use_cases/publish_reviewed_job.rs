@@ -1,6 +1,8 @@
-use std::collections::hash_map::DefaultHasher;
-use std::hash::{Hash, Hasher};
-use std::sync::Arc;
+use std::{
+    collections::hash_map::DefaultHasher,
+    hash::{Hash, Hasher},
+    sync::Arc,
+};
 
 use log::{error, info};
 
@@ -8,7 +10,7 @@ use crate::{
     features::job_processor::{
         app::{
             errors::{AppError, IntegrationError},
-            ports::{JobCache, JobClassifier, MessagePublisher},
+            ports::{JobCache, MessagePublisher},
         },
         domain::JobPost,
     },
@@ -17,6 +19,7 @@ use crate::{
 
 pub struct PublishReviewedJobUseCase {
     publisher: Arc<dyn MessagePublisher>,
+    cache: Arc<dyn JobCache>,
     dest_channel: String,
     admin_group: String,
 }
@@ -24,14 +27,22 @@ pub struct PublishReviewedJobUseCase {
 impl PublishReviewedJobUseCase {
     pub fn new(
         publisher: Arc<dyn MessagePublisher>,
+        cache: Arc<dyn JobCache>,
         dest_channel: String,
         admin_group: String,
     ) -> Self {
         Self {
             publisher,
+            cache,
             dest_channel,
             admin_group,
         }
+    }
+
+    fn hash_text(text: &str) -> String {
+        let mut hasher = DefaultHasher::new();
+        text.hash(&mut hasher);
+        hasher.finish().to_string()
     }
 
     pub async fn execute(
@@ -54,8 +65,13 @@ impl PublishReviewedJobUseCase {
             Err(e) => return Err(DomainError::EmptyValue(e.to_string()).into()),
         };
 
-        job.set_category(admin_hashtag.to_string());
-        let final_text = job.format_for_publishing();
+        job.set_categories(admin_hashtag.to_string());
+
+        let job_hash = Self::hash_text(&job.original_text);
+        self.cache.set_categories(&job_hash, admin_hashtag).await;
+
+        let final_text = job.format_for_publishing(&self.dest_channel);
+
         match self
             .publisher
             .publish_message(&self.dest_channel, &final_text)
@@ -71,17 +87,20 @@ impl PublishReviewedJobUseCase {
         self.publisher
             .react_to_message(&self.admin_group, admin_msg_id, "👍")
             .await
-            .map_err(|e| IntegrationError::PublishFailed(e.to_string()))?;
-
-        self.publisher
-            .react_to_message(&self.admin_group, bot_msg_id, "💯")
-            .await
-            .map_err(|e| IntegrationError::PublishFailed(e.to_string()))?;
+            .map_err(|e| {
+                IntegrationError::PublishFailed(
+                    format!("Reacting to message in admin group failed: {}", e).to_string(),
+                )
+            })?;
 
         self.publisher
             .delete_message(&self.admin_group, bot_msg_id)
             .await
-            .map_err(|e| IntegrationError::PublishFailed(e.to_string()))?;
+            .map_err(|e| {
+                IntegrationError::PublishFailed(
+                    format!("Deleting message from admin group failed: {}", e).to_string(),
+                )
+            })?;
 
         Ok(())
     }

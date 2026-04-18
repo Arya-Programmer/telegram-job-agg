@@ -22,11 +22,11 @@ impl MokaJobCache {
 
 #[async_trait::async_trait]
 impl JobCache for MokaJobCache {
-    async fn get_category(&self, job_hash: &str) -> Option<String> {
+    async fn get_categories(&self, job_hash: &str) -> Option<String> {
         self.cache.get(job_hash).await
     }
 
-    async fn set_category(&self, job_hash: &str, category: &str) {
+    async fn set_categories(&self, job_hash: &str, category: &str) {
         self.cache
             .insert(job_hash.to_string(), category.to_string())
             .await;

@@ -3,7 +3,7 @@ use crate::shared::domain::errors::DomainError;
 #[derive(Debug, Clone)]
 pub struct JobPost {
     pub original_text: String,
-    pub category: Option<String>,
+    pub categories: Vec<String>,
 }
 
 impl JobPost {
@@ -14,39 +14,52 @@ impl JobPost {
 
         Ok(Self {
             original_text: text,
-            category: None,
+            categories: Vec::new(),
         })
     }
 
-    pub fn set_category(&mut self, category: String) {
-        let clean = category.trim().to_string();
-        self.category = Some(if clean.is_empty() {
-            "General".to_string()
+    pub fn set_categories(&mut self, categories: String) {
+        let clean = categories.trim().to_string();
+        let parsed: Vec<String> = clean
+            .split(" ")
+            .map(|c| c.trim().trim_start_matches("#").to_string())
+            .filter(|c| !c.is_empty())
+            .collect();
+
+        if parsed.is_empty() {
+            self.categories.push("General".to_string());
         } else {
-            clean
-        });
+            self.categories = parsed;
+        }
     }
 
-    pub fn format_for_publishing(&self) -> String {
-        let category: &str = self.category.as_deref().unwrap_or("Uncategorized");
-        let ready_to_publish: String = category
-            .split(" ")
-            .map(|c| {
-                if c.starts_with("#") {
-                    format!("{}@hali_kar_kurdistan", c)
-                } else {
-                    format!("#{c}@hali_kar_kurdistan")
-                }
-            })
+    pub fn format_for_publishing(&self, channel_tag: &str) -> String {
+        if self.categories.is_empty() {
+            return format!("{}\n\n#Uncategorized", self.original_text.trim());
+        }
+
+        let hashtags = self
+            .categories
+            .iter()
+            .map(|c| format!("#{}@{}", c, channel_tag))
             .collect::<Vec<String>>()
             .join(" ");
-        format!("{}\n\n{}", self.original_text.trim(), ready_to_publish)
+
+        format!("{}\n\n{}", self.original_text.trim(), hashtags)
+    }
+
+    pub fn requires_admin_review(&self) -> bool {
+        self.categories.is_empty()
+            || self.categories.contains(&"General".to_string())
+            || self.categories.contains(&"Uncategorized".to_string())
     }
 
     pub fn is_in_target_location(&self) -> bool {
         let t = self.original_text.to_lowercase();
         t.contains("هەولێر")
             || t.contains("erbil")
+            || t.contains("اربیل")
+            || t.contains("أربیل")
             || t.contains("سلێمانی")
             || t.contains("سلەیمانی")
             || t.contains("suli")
