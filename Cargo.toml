@@ -2,6 +2,8 @@
 name = "telegram_bot"
 version = "0.1.0"
 edition = "2024"
+rust-version = "1.89"
+default-run = "telegram_bot"
 
 [dependencies]
 tokio = { version = "1.50.0", features = ["full"] }
@@ -27,3 +29,30 @@ thiserror = "2.0.18"
 axum = "0.8.8"
 serde = { version = "1.0", features = ["derive"] }
 chrono = { version = "0.4", features = ["serde"] }
+resvg = "0.51.0"
+image = { version = "0.25.10", default-features = false, features = ["jpeg", "png"] }
+libsql = { version = "0.9", default-features = false, features = ["core"] }
+sha2 = "0.10"
+
+[dev-dependencies]
+tempfile = "3.27.0"
+
+# Smaller debug info: much faster builds, and panics still show file and line.
+[profile.dev]
+debug = "line-tables-only"
+
+# The card renderer shapes text and draws pixels: unoptimised, its tests take minutes.
+[profile.dev.package]
+resvg = { opt-level = 3 }
+usvg = { opt-level = 3 }
+tiny-skia = { opt-level = 3 }
+tiny-skia-path = { opt-level = 3 }
+harfrust = { opt-level = 3 }
+skrifa = { opt-level = 3 }
+read-fonts = { opt-level = 3 }
+font-types = { opt-level = 3 }
+kurbo = { opt-level = 3 }
+roxmltree = { opt-level = 3 }
+unicode-bidi = { opt-level = 3 }
+image = { opt-level = 3 }
+zune-jpeg = { opt-level = 3 }

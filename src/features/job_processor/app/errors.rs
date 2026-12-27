@@ -17,6 +17,9 @@ pub enum IntegrationError {
 
     #[error("Publish failed: {0}")]
     PublishFailed(String),
+
+    #[error("Storage failed: {0}")]
+    StoreFailed(String),
 }
 
 #[derive(Error, Debug)]
