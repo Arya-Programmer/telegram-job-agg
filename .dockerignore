@@ -9,3 +9,8 @@ node_modules
 dist
 tmp
 *.log
+*.session
+*.session-*
+data
+launch
+tests

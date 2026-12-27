@@ -1,3 +1,12 @@
 /target
 
 .env
+
+# Telegram login sessions: never commit these
+*.session
+*.session-*
+
+# Runtime data
+/data
+.env.*
+!.env.example

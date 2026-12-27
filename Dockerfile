@@ -16,7 +16,7 @@ RUN useradd -r -s /usr/sbin/nologin appuser
 
 COPY --from=builder /app/target/release/telegram-bot /usr/local/bin/app
 
-USER appuser
+USER 10001
 ENV RUST_LOG=info
 
 CMD ["app"]
